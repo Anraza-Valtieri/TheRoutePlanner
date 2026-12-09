@@ -526,6 +526,9 @@
         box.style.cssText = "position:absolute;inset:0";
         el.sv.insertBefore(box, el.svmsg);
 
+        var center = new mapkit.Coordinate(p.lat, p.lng);
+        map.setCenterAnimated(center, true);
+        
         lookAround = new mapkit.LookAround(
           box,
           new mapkit.Coordinate(p.lat, p.lng),
