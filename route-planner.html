@@ -529,7 +529,7 @@
         lookAround = new mapkit.LookAround(
           box,
           new mapkit.Coordinate(p.lat, p.lng),
-          { showsDialogControl: true },
+          { showsDialogControl: true, isNavigationEnabled: false },
         );
         lookAround.addEventListener("error", () => {
           if (token === svToken)
