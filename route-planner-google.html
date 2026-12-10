@@ -523,8 +523,6 @@
           return;
         }
 
-        map.setCenter({ lat: p.lat, lng: p.lng });
-
         svService.getPanorama(
           {
             location: p,
@@ -555,10 +553,14 @@
       el.slider.addEventListener("input", updateStreet);
       el.prev.addEventListener("click", () => {
         el.slider.value = Math.max(0, +el.slider.value - 1);
+        const p = current.points[el.slider.value]
+        map.setCenter({ lat: p.lat, lng: p.lng });
         updateStreet();
       });
       el.next.addEventListener("click", () => {
         el.slider.value = Math.min(+el.slider.max, +el.slider.value + 1);
+        const p = current.points[el.slider.value]
+        map.setCenter({ lat: p.lat, lng: p.lng });
         updateStreet();
       });
       $("note").addEventListener("input", () => {

@@ -526,8 +526,8 @@
         box.style.cssText = "position:absolute;inset:0";
         el.sv.insertBefore(box, el.svmsg);
 
-        var center = new mapkit.Coordinate(p.lat, p.lng);
-        map.setCenterAnimated(center, true);
+        // var center = new mapkit.Coordinate(p.lat, p.lng);
+        // map.setCenterAnimated(center, true);
         
         lookAround = new mapkit.LookAround(
           box,
@@ -554,10 +554,16 @@
       });
       el.prev.addEventListener("click", () => {
         el.slider.value = Math.max(0, +el.slider.value - 1);
+        const p = current.points[el.slider.value]
+        var center = new mapkit.Coordinate(p.lat, p.lng);
+        map.setCenterAnimated(center, true);
         updateStreet();
       });
       el.next.addEventListener("click", () => {
         el.slider.value = Math.min(+el.slider.max, +el.slider.value + 1);
+        const p = current.points[el.slider.value]
+        var center = new mapkit.Coordinate(p.lat, p.lng);
+        map.setCenterAnimated(center, true);
         updateStreet();
       });
 
