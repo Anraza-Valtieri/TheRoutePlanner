@@ -1,0 +1,50 @@
+name: Deploy route planner
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build site with the MapKit token injected
+        env:
+          MAPKIT_TOKEN: "eyJraWQiOiI3TUJUOVc1TFk4IiwidHlwIjoiSldUIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiI1WFE0SzkzNDdFIiwiaWF0IjoxNzk2ODMyOTIyLCJvcmlnaW4iOiJhbnJhemEtdmFsdGllcmkuZ2l0aHViLmlvIiwic2NvcGUiOiJtYXBraXRfanMifQ.aY0Dw3WMaN_jjBWODAEP6Wg3PQ6jWrE9CD9aGByZir4aeuzVWFLard7F8aPEK-0iPgx45WZgSd2DurhnvvrG8A"
+        run: |
+          test -n "$MAPKIT_TOKEN" || { echo "MAPKIT_TOKEN secret is missing"; exit 1; }
+          mkdir -p _site
+          cp styles.css _site/
+          python3 - <<'EOF'
+          import os
+          src = open("route-planner.html", encoding="utf-8").read()
+          token = os.environ["MAPKIT_TOKEN"]
+          assert src.count("YOUR_MAPKIT_JS_TOKEN") == 1, "placeholder not found exactly once"
+          open("_site/index.html", "w", encoding="utf-8").write(src.replace("YOUR_MAPKIT_JS_TOKEN", token))
+          EOF
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
