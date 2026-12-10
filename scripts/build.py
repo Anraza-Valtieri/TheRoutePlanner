@@ -8,15 +8,19 @@ SITE = pathlib.Path("_site")
 # Each page: source file, output path in the site, the placeholder to find, the secret to read, and the replacement.
 PAGES = [
     {
-        "src": "route-planner.html",
+        "src": "index.html",
         "out": "index.html",
+    },
+    {
+        "src": "route-planner.html",
+        "out": "appleplanner.html",
         "placeholder": 'data-token="YOUR_MAPKIT_JS_TOKEN"',
         "secret": "MAPKIT_TOKEN",
         "replacement": 'data-token="{value}"',
     },
     {
         "src": "route-planner-google.html",
-        "out": "google/index.html",
+        "out": "googleplanner.html",
         "placeholder": "key=YOUR_GOOGLE_MAPS_API_KEY&",
         "secret": "GOOGLE_MAPS_KEY",
         "replacement": "key={value}&",
