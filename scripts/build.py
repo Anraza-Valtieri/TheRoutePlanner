@@ -10,9 +10,9 @@ PAGES = [
     {
         "src": "index.html",
         "out": "index.html",
-        "placeholder": "",
-        "secret": "",
-        "replacement": "",
+        "placeholder": "Fixing a problem with route planners.",
+        "secret": "123",
+        "replacement": "Fixing a problem with route planners.",
     },
     {
         "src": "route-planner.html",
