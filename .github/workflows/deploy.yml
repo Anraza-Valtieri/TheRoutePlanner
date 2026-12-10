@@ -20,20 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build site with the MapKit token injected
+      - name: Build site with keys injected
         env:
           MAPKIT_TOKEN: ${{ secrets.MAPKIT_TOKEN }}
-        run: |
-          test -n "$MAPKIT_TOKEN" || { echo "MAPKIT_TOKEN secret is missing"; exit 1; }
-          mkdir -p _site
-          cp styles.css _site/
-          python3 - <<'EOF'
-          import os
-          src = open("route-planner.html", encoding="utf-8").read()
-          token = os.environ["MAPKIT_TOKEN"]
-          assert src.count("YOUR_MAPKIT_JS_TOKEN") == 1, "placeholder not found exactly once"
-          open("_site/index.html", "w", encoding="utf-8").write(src.replace("YOUR_MAPKIT_JS_TOKEN", token))
-          EOF
+          GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
+        run: python3 scripts/build.py
 
       - uses: actions/upload-pages-artifact@v3
         with:
