@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Route Planner (Google Maps)</title>
+    <!-- Replace YOUR_GOOGLE_MAPS_API_KEY. The key needs the Maps JavaScript API and the Directions API enabled. -->
+    <script
+      src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap"
+      async
+      defer
+    ></script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <input id="name" placeholder="Route name" aria-label="Route name" />
+      <button id="undo">Undo</button>
+      <button id="clear">Clear</button>
+      <button id="save" class="primary">Save</button>
+      <button id="share">Share</button>
+      <button id="mine">My routes</button>
+    </header>
+    <div class="hint" id="hint"></div>
+    <main>
+      <div id="map"></div>
+      <div id="panel">
+        <div id="sv">
+          <div id="svmsg"></div>
+          <div id="svinfo"></div>
+        </div>
+        <div class="ctrl">
+          <button id="prev" aria-label="Previous stop">&#9664;</button>
+          <input
+            type="range"
+            id="slider"
+            min="0"
+            max="0"
+            value="0"
+            aria-label="Stop"
+          />
+          <button id="next" aria-label="Next stop">&#9654;</button>
+          <span id="stoplabel"></span>
+        </div>
+        <div class="note">
+          <textarea
+            id="note"
+            rows="2"
+            maxlength="300"
+            placeholder="Note for this stop (for example: turn left at the gate)"
+            aria-label="Note for this stop"
+            disabled
+          ></textarea>
+        </div>
+      </div>
+    </main>
+
+    <div id="sharebox" class="modal">
+      <div class="sheet">
+        <h3 style="margin: 4px 0 6px">Share route</h3>
+        <p
+          class="sub"
+          style="margin: 0 0 10px; color: var(--muted); font-size: 14px"
+        >
+          Copy this link and send it in a text message.
+        </p>
+        <textarea
+          id="sharelink"
+          readonly
+          rows="4"
+          style="
+            width: 100%;
+            font:
+              13px ui-monospace,
+              monospace;
+            padding: 8px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--bg);
+            color: var(--fg);
+            word-break: break-all;
+          "
+        ></textarea>
+        <div style="display: flex; gap: 8px; margin-top: 10px">
+          <button id="copylink" class="primary" style="flex: 1">
+            Copy link
+          </button>
+          <button id="closeshare" style="flex: 1">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="list">
+      <div class="sheet">
+        <h3 style="margin: 4px 0 8px">My routes</h3>
+        <div id="routes"></div>
+        <button id="close" style="margin-top: 12px; width: 100%">Close</button>
+      </div>
+    </div>
+
+    <script>
+      const KEY = "route-planner.routes.v1";
+      const $ = (id) => document.getElementById(id);
+      const el = {
+        name: $("name"),
+        undo: $("undo"),
+        clear: $("clear"),
+        save: $("save"),
+        share: $("share"),
+        mine: $("mine"),
+        hint: $("hint"),
+        slider: $("slider"),
+        prev: $("prev"),
+        next: $("next"),
+        stoplabel: $("stoplabel"),
+        svmsg: $("svmsg"),
+        list: $("list"),
+        routes: $("routes"),
+        close: $("close"),
+      };
+
+      let map, pano, panoDiv, svService, dirService;
+      let routes = loadRoutes();
+      let current = { name: "", points: [] };
+      let currentId = null;
+      let markerObjs = [],
+        routeObjs = [];
+      let routePath = null,
+        snapSeq = 0,
+        snapTimer = null,
+        svToken = 0;
+      const legCache = new Map();
+
+      /* ---------- storage ---------- */
+      function loadRoutes() {
+        try {
+          return JSON.parse(localStorage.getItem(KEY)) || [];
+        } catch (e) {
+          return [];
+        }
+      }
+      function persist() {
+        try {
+          localStorage.setItem(KEY, JSON.stringify(routes));
+          return true;
+        } catch (e) {
+          alert("Could not save routes on this device.");
+          return false;
+        }
+      }
+      function hint(t) {
+        el.hint.textContent = t;
+      }
+      function escapeHtml(s) {
+        return String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      }
+
+      /* ---------- share link (route lives inside the link) ---------- */
+      function b64url(str) {
+        let bin = "";
+        new TextEncoder()
+          .encode(str)
+          .forEach((b) => (bin += String.fromCharCode(b)));
+        return btoa(bin)
+          .replace(/\+/g, "-")
+          .replace(/\//g, "_")
+          .replace(/=+$/, "");
+      }
+      function fromB64url(s) {
+        s = s.replace(/-/g, "+").replace(/_/g, "/");
+        while (s.length % 4) s += "=";
+        return new TextDecoder().decode(
+          Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
+        );
+      }
+      // Stop = [lat, lng] or [lat, lng, view direction] or [lat, lng, view direction, note]
+      function encodeRoute(r) {
+        return b64url(
+          JSON.stringify({
+            n: r.name,
+            p: r.points.map((p) => {
+              const a = [Math.round(p.lat * 1e5), Math.round(p.lng * 1e5)];
+              if (p.h != null || p.note)
+                a.push(p.h == null ? null : Math.round(p.h));
+              if (p.note) a.push(p.note);
+              return a;
+            }),
+          }),
+        );
+      }
+      function decodeRoute(s) {
+        const o = JSON.parse(fromB64url(s));
+        return {
+          name: o.n || "Shared route",
+          points: o.p.map(([a, b, h, note]) => ({
+            lat: a / 1e5,
+            lng: b / 1e5,
+            h: h ?? undefined,
+            note: note || undefined,
+          })),
+        };
+      }
+
+      /* ---------- map ---------- */
+      // Called by the Google Maps script once it has loaded (callback=initMap).
+      function initMap() {
+        map = new google.maps.Map($("map"), {
+          center: { lat: 1.3521, lng: 103.8198 },
+          zoom: 12,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
+        });
+        dirService = new google.maps.DirectionsService();
+        svService = new google.maps.StreetViewService();
+
+        panoDiv = document.createElement("div");
+        panoDiv.style.cssText = "position:absolute;inset:0;display:none";
+        $("sv").prepend(panoDiv);
+        pano = new google.maps.StreetViewPanorama(panoDiv, {
+          visible: false,
+          addressControl: false,
+          fullscreenControl: false,
+          enableCloseButton: false,
+          motionTracking: false,
+          linksControl: true,
+          panControl: true,
+          zoomControl: false,
+        });
+
+        map.addListener("click", (e) =>
+          addStop(e.latLng.lat(), e.latLng.lng()),
+        );
+
+        // Turning the Street View saves its direction as the stop's view direction.
+        panoDiv.addEventListener("pointerup", () => {
+          const p = current.points[+el.slider.value];
+          if (!p || panoDiv.style.display === "none") return;
+          p.h = Math.round(((pano.getPov().heading % 360) + 360) % 360);
+          drawRoute();
+          refreshLabel();
+        });
+
+        const m = location.hash.match(/^#r=(.+)$/);
+        if (m) {
+          try {
+            current = decodeRoute(m[1]);
+            el.name.value = current.name;
+          } catch (e) {
+            hint("That shared link could not be read.");
+          }
+        }
+        render();
+        // Frame the whole route once when the page opens; later edits keep the current view.
+        if (current.points.length) {
+          const b = new google.maps.LatLngBounds();
+          current.points.forEach((p) => b.extend(p));
+          map.fitBounds(b);
+        }
+      }
+
+      function addStop(lat, lng) {
+        current.points.push({ lat, lng });
+        render();
+      }
+
+      function render() {
+        markerObjs.forEach((o) => o.setMap(null));
+        markerObjs = current.points.map(
+          (p, i) =>
+            new google.maps.Marker({
+              position: p,
+              map,
+              title: "Stop " + (i + 1),
+              label: { text: String(i + 1), color: "#fff", fontWeight: "bold" },
+              icon: {
+                path: google.maps.SymbolPath.CIRCLE,
+                scale: 12,
+                fillColor: "#0a84ff",
+                fillOpacity: 1,
+                strokeColor: "#fff",
+                strokeWeight: 2,
+              },
+            }),
+        );
+
+        const n = current.points.length;
+        el.slider.max = Math.max(0, n - 1);
+        if (+el.slider.value > +el.slider.max) el.slider.value = el.slider.max;
+        el.undo.disabled = el.clear.disabled = n === 0;
+        el.save.disabled = el.share.disabled = n < 2;
+        el.prev.disabled = el.next.disabled = n < 2;
+        el.slider.disabled = n === 0;
+
+        if (n === 0)
+          hint(
+            "Click the map to add stops, in the order you want to drive them.",
+          );
+        else if (n === 1) hint("Add at least one more stop to make a route.");
+        else
+          hint(
+            "Click the map to add another stop. Use the slider to look along the route.",
+          );
+
+        drawRoute();
+        scheduleSnap();
+        updateStreet();
+      }
+
+      function drawRoute() {
+        routeObjs.forEach((o) => o.setMap(null));
+        routeObjs = [];
+        const pts = current.points;
+        if (pts.length < 2) return;
+        const path = routePath || pts;
+        routeObjs.push(
+          new google.maps.Polyline({
+            path,
+            map,
+            strokeColor: "#0a84ff",
+            strokeWeight: 5,
+          }),
+        );
+        // Direction arrow just ahead of each stop, showing its view direction.
+        pts.forEach((p) => {
+          const deg = viewDeg(p);
+          routeObjs.push(
+            new google.maps.Marker({
+              position: offset(p, deg, 22),
+              map,
+              clickable: false,
+              zIndex: 0,
+              icon: {
+                path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                scale: 6,
+                rotation: deg,
+                fillColor: "#ff9f0a",
+                fillOpacity: 1,
+                strokeColor: "#fff",
+                strokeWeight: 1,
+              },
+            }),
+          );
+        });
+      }
+
+      /* ---------- road snapping (Directions, one request per leg, cached) ---------- */
+      const legKey = (a, b) =>
+        `${a.lat.toFixed(5)},${a.lng.toFixed(5)}>${b.lat.toFixed(5)},${b.lng.toFixed(5)}`;
+
+      function routeLeg(a, b, attempt = 1) {
+        const key = legKey(a, b);
+        if (!legCache.has(key)) {
+          const promise = new Promise((resolve) => {
+            dirService.route(
+              {
+                origin: a,
+                destination: b,
+                travelMode: google.maps.TravelMode.DRIVING,
+              },
+              (result, status) => {
+                if (status === "OK" && result.routes[0]) {
+                  const pts = result.routes[0].legs[0].steps
+                    .flatMap((s) => s.path)
+                    .map((ll) => ({ lat: ll.lat(), lng: ll.lng() }));
+                  return resolve({ points: pts, ok: true });
+                }
+                legCache.delete(key); // failed legs are not cached, so they can be retried
+                console.warn(
+                  "[route-planner] Directions failed (" +
+                    status +
+                    ", attempt " +
+                    attempt +
+                    ")",
+                );
+                if (attempt < 2)
+                  return setTimeout(
+                    () => resolve(routeLeg(a, b, attempt + 1)),
+                    1500,
+                  );
+                resolve({ points: [a, b], ok: false });
+              },
+            );
+          });
+          legCache.set(key, promise);
+          if (legCache.size > 300)
+            legCache.delete(legCache.keys().next().value);
+        }
+        return legCache.get(key);
+      }
+
+      function scheduleSnap() {
+        clearTimeout(snapTimer);
+        snapTimer = setTimeout(snapRoute, 400);
+      }
+
+      function snapRoute() {
+        const pts = current.points,
+          seq = ++snapSeq;
+        let failed = false;
+        if (pts.length < 2) {
+          routePath = null;
+          return;
+        }
+        (async () => {
+          let path = [];
+          for (let i = 0; i < pts.length - 1; i++) {
+            const leg = await routeLeg(pts[i], pts[i + 1]);
+            if (seq !== snapSeq) return;
+            if (!leg.ok) failed = true;
+            path = path.concat(i ? leg.points.slice(1) : leg.points);
+          }
+          if (seq !== snapSeq) return;
+          routePath = path;
+          drawRoute();
+          if (failed)
+            hint(
+              "Some sections could not be routed and are drawn as straight lines.",
+            );
+        })();
+      }
+
+      /* ---------- view direction helpers ---------- */
+      function metres(a, b) {
+        const dy = (b.lat - a.lat) * 111320,
+          dx = (b.lng - a.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180);
+        return Math.hypot(dx, dy);
+      }
+      function nearestIndex(path, p) {
+        const cos = Math.cos((p.lat * Math.PI) / 180);
+        let best = 0,
+          bestD = Infinity;
+        path.forEach((q, i) => {
+          const d = (q.lat - p.lat) ** 2 + ((q.lng - p.lng) * cos) ** 2;
+          if (d < bestD) {
+            bestD = d;
+            best = i;
+          }
+        });
+        return best;
+      }
+      function bearing(a, b) {
+        const f1 = (a.lat * Math.PI) / 180,
+          f2 = (b.lat * Math.PI) / 180,
+          dl = ((b.lng - a.lng) * Math.PI) / 180;
+        return Math.atan2(
+          Math.sin(dl) * Math.cos(f2),
+          Math.cos(f1) * Math.sin(f2) -
+            Math.sin(f1) * Math.cos(f2) * Math.cos(dl),
+        );
+      }
+      // Direction of travel at a stop (radians), from the road path ~30 m either side.
+      function stopBearing(path, p) {
+        if (path.length < 2) return null;
+        const j = nearestIndex(path, p);
+        let k = j;
+        while (k < path.length - 1 && metres(path[j], path[k]) < 30) k++;
+        if (k > j) return bearing(path[j], path[k]);
+        let m = j;
+        while (m > 0 && metres(path[m], path[j]) < 30) m--;
+        return m === j ? null : bearing(path[m], path[j]);
+      }
+      // The saved view direction, or the travel direction until the user turns the view.
+      function viewDeg(p, path = routePath || current.points) {
+        if (p.h != null) return p.h;
+        const brg = stopBearing(path, p);
+        return brg === null ? 0 : ((brg * 180) / Math.PI + 360) % 360;
+      }
+      function compass(deg) {
+        const names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+        return `${names[Math.round(deg / 45) % 8]} (${Math.round(deg)}°)`;
+      }
+      // A point `m` metres from p in direction deg (degrees clockwise from north).
+      function offset(p, deg, m) {
+        const r = (deg * Math.PI) / 180;
+        return {
+          lat: p.lat + (m * Math.cos(r)) / 111320,
+          lng:
+            p.lng +
+            (m * Math.sin(r)) / (111320 * Math.cos((p.lat * Math.PI) / 180)),
+        };
+      }
+
+      /* ---------- street view ---------- */
+      function showSvMessage(text) {
+        el.svmsg.textContent = text;
+        el.svmsg.style.display = "flex";
+      }
+
+      function refreshLabel() {
+        const i = +el.slider.value,
+          p = current.points[i];
+        $("svinfo").textContent = p
+          ? `Stop ${i + 1} of ${current.points.length} · View ${compass(viewDeg(p))}${p.h == null ? " (default)" : ""}`
+          : "";
+      }
+
+      function updateStreet() {
+        const i = +el.slider.value,
+          p = current.points[i],
+          token = ++svToken;
+        el.stoplabel.textContent = p
+          ? `Stop ${i + 1} of ${current.points.length}`
+          : "";
+        $("note").disabled = !p;
+        $("note").value = p && p.note ? p.note : "";
+        el.svmsg.style.display = "none";
+        refreshLabel();
+        if (!p) {
+          panoDiv.style.display = "none";
+          showSvMessage("Add a stop to see street view here.");
+          return;
+        }
+
+        svService.getPanorama(
+          {
+            location: p,
+            radius: 50,
+            source: google.maps.StreetViewSource.OUTDOOR,
+          },
+          (data, status) => {
+            if (token !== svToken) return;
+            if (status === "OK") {
+              panoDiv.style.display = "block";
+              pano.setPano(data.location.pano);
+              pano.setPov({ heading: viewDeg(p), pitch: 0 });
+              pano.setVisible(true);
+            } else {
+              panoDiv.style.display = "none";
+              showSvMessage(
+                "No Street View imagery at this stop. Try a point on a nearby road.",
+              );
+            }
+          },
+        );
+      }
+
+      /* ---------- controls ---------- */
+      el.name.addEventListener("input", () => {
+        current.name = el.name.value;
+      });
+      el.slider.addEventListener("input", updateStreet);
+      el.prev.addEventListener("click", () => {
+        el.slider.value = Math.max(0, +el.slider.value - 1);
+        updateStreet();
+      });
+      el.next.addEventListener("click", () => {
+        el.slider.value = Math.min(+el.slider.max, +el.slider.value + 1);
+        updateStreet();
+      });
+      $("note").addEventListener("input", () => {
+        const p = current.points[+el.slider.value];
+        if (p) p.note = $("note").value.trim() || undefined;
+      });
+
+      el.undo.addEventListener("click", () => {
+        current.points.pop();
+        render();
+      });
+      el.clear.addEventListener("click", () => {
+        if (confirm("Clear all stops from this route?")) {
+          current.points = [];
+          routePath = null;
+          render();
+        }
+      });
+
+      el.save.addEventListener("click", () => {
+        current.name =
+          el.name.value.trim() ||
+          current.name.trim() ||
+          "Route " + (routes.length + 1);
+        el.name.value = current.name;
+        const copy = {
+          id: currentId || Date.now().toString(36),
+          name: current.name,
+          points: current.points.map((p) => ({ ...p })),
+        };
+        const idx = routes.findIndex((r) => r.id === copy.id);
+        if (idx >= 0) routes[idx] = copy;
+        else routes.push(copy);
+        currentId = copy.id;
+        if (persist()) hint('Saved "' + copy.name + '".');
+      });
+
+      el.share.addEventListener("click", () => {
+        const pts = current.points.filter(
+          (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng),
+        );
+        if (pts.length < 2) {
+          hint("Add at least two stops before sharing.");
+          return;
+        }
+        const name = el.name.value.trim() || "Shared route";
+        const url =
+          location.href.split("#")[0] +
+          "#r=" +
+          encodeRoute({ name, points: pts });
+        if (url.length > 4000) {
+          hint("This route has too many stops to share as a link.");
+          return;
+        }
+        $("sharelink").value = url;
+        $("copylink").textContent = "Copy link";
+        $("sharebox").classList.add("open");
+        $("sharelink").select();
+      });
+      $("copylink").addEventListener("click", () => {
+        const box = $("sharelink");
+        box.focus();
+        box.select();
+        box.setSelectionRange(0, box.value.length);
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch (e) {
+          ok = false;
+        }
+        $("copylink").textContent = ok
+          ? "Copied"
+          : "Press and hold the link to copy";
+      });
+      $("closeshare").addEventListener("click", () =>
+        $("sharebox").classList.remove("open"),
+      );
+      $("sharebox").addEventListener("click", (e) => {
+        if (e.target.id === "sharebox") e.target.classList.remove("open");
+      });
+
+      el.mine.addEventListener("click", () => {
+        renderList();
+        el.list.classList.add("open");
+      });
+      el.close.addEventListener("click", () =>
+        el.list.classList.remove("open"),
+      );
+      el.list.addEventListener("click", (e) => {
+        if (e.target === el.list) el.list.classList.remove("open");
+      });
+
+      function renderList() {
+        el.routes.innerHTML = "";
+        if (!routes.length) {
+          el.routes.innerHTML = '<p class="sub">No saved routes yet.</p>';
+          return;
+        }
+        routes.forEach((r) => {
+          const row = document.createElement("div");
+          row.className = "row";
+          row.innerHTML = `<div class="title">${escapeHtml(r.name)}<div class="sub">${r.points.length} stops</div></div>
+      <button data-act="open">Open</button><button data-act="delete">Delete</button>`;
+          row.querySelector("[data-act=open]").addEventListener("click", () => {
+            current = { name: r.name, points: r.points.map((p) => ({ ...p })) };
+            currentId = r.id;
+            el.name.value = r.name;
+            el.slider.value = 0;
+            routePath = null;
+            el.list.classList.remove("open");
+            render();
+          });
+          row
+            .querySelector("[data-act=delete]")
+            .addEventListener("click", () => {
+              if (!confirm('Delete "' + r.name + '"?')) return;
+              routes = routes.filter((x) => x.id !== r.id);
+              if (currentId === r.id) currentId = null;
+              persist();
+              renderList();
+            });
+          el.routes.appendChild(row);
+        });
+      }
+
+      // Shown if the Google Maps script fails to load (for example, a bad key).
+      setTimeout(() => {
+        if (!map)
+          hint(
+            "Map did not load. Check your Google Maps API key and that the Maps JavaScript API is enabled.",
+          );
+      }, 8000);
+    </script>
+  </body>
+</html>
