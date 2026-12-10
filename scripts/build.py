@@ -11,7 +11,7 @@ PAGES = [
         "src": "index.html",
         "out": "index.html",
         "placeholder": "Fixing a problem with route planners.",
-        "secret": "123",
+        "secret": "MAPKIT_TOKEN",
         "replacement": "Fixing a problem with route planners.",
     },
     {
