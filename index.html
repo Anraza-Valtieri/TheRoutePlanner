@@ -1,0 +1,177 @@
+<h1 id="therouteplanner">TheRoutePlanner</h1>
+<p>Fixing a problem with route planners.</p>
+<p><a href="https://anraza-valtieri.github.io/TheRoutePlanner/route-planner.html">The Route Planner(Apple Maps)</a></p>
+<p><a href="https://anraza-valtieri.github.io/TheRoutePlanner/route-planner-google.html">The Route Planner(Google
+        Maps)</a></p>
+<h1 id="overview">Overview</h1>
+<p>A mobile-friendly, interactive road route planning website built using Apple Maps and MapKit JS, integrating Apple
+    Maps&#39; Look Around feature to provide both a geographical map view and a street-level perspective of the planned
+    route.</p>
+<p> The website allows users to create, customise, save, edit and share custom driving routes. Users can also attach
+    notes to individual stops, making it useful for planning road trips, driving routes, convoy movements or sightseeing
+    journeys.</p>
+<h1 id="core-features">Core Features</h1>
+<p>A. Interactive Map and Route Creation</p>
+<ul>
+    <li>Display an interactive Apple Maps map.</li>
+    <li>Allow users to tap anywhere on the map to add a new stop.</li>
+    <li>Automatically connect stops in the order they are added.</li>
+    <li>Snap routes to actual roads using Apple Maps Directions services.</li>
+    <li>Display the complete route with numbered stop markers.</li>
+    <li>Allow users to undo the last stop or clear the entire route.</li>
+    <li>Maintain the current map zoom and position when adding new stops.</li>
+    <li>Automatically frame the complete route when opening a shared route.</li>
+</ul>
+<p>B. Integrated Look Around (Street View)</p>
+<ul>
+    <li>Display Apple Maps Look Around alongside the route map.</li>
+    <li>Show the street-level imagery corresponding to the currently selected stop.</li>
+    <li>Allow users to navigate between stops using previous/next controls or a slider.</li>
+    <li>Display the selected stop number and its viewing direction.</li>
+    <li>Show a direction indicator on the map for each stop.</li>
+    <li>Allow users to save individual viewing directions for each stop.</li>
+    <li>Handle locations where Look Around imagery is unavailable.</li>
+</ul>
+<p>C. Individual Stop Notes</p>
+<ul>
+    <li>Allow users to add a personalised note to every stop.</li>
+    <li>Support up to 300 characters per stop.</li>
+    <li>Display the note when its corresponding stop is selected.</li>
+    <li>Save notes together with the route.</li>
+    <li>Include notes when sharing routes.
+        Examples:</li>
+    <li>Stop 1: Starting point / Meet-up location.</li>
+    <li>Stop 2: Turn into the side road.</li>
+    <li>Stop 3: Look out for the petrol station.</li>
+    <li>Stop 4: Final destination.</li>
+</ul>
+<p>D. Route Saving and Management</p>
+<ul>
+    <li>Save customised routes locally in the browser.</li>
+    <li>Allow users to view their previously saved routes.</li>
+    <li>Load saved routes for viewing or further editing.</li>
+    <li>Update existing routes.</li>
+    <li>Delete unwanted routes.</li>
+    <li>Preserve stop coordinates, notes and viewing directions.
+        Current limitation
+        Routes are saved locally on the device and browser. There is currently no cross-device synchronisation or user
+        account system.</li>
+</ul>
+<p>E. Route Sharing</p>
+<ul>
+    <li>Generate a unique shareable URL containing the route information.</li>
+    <li>Encode the following information into the URL:<ul>
+            <li>Stop coordinates and sequence.</li>
+            <li>Individual stop notes.</li>
+            <li>Saved viewing directions.</li>
+        </ul>
+    </li>
+    <li>Display the generated URL in an on-screen dialog.</li>
+    <li>Allow users to copy the URL manually.</li>
+    <li>Recipients can open the link to view the complete route without having to recreate it.
+        The sharing mechanism does not require users to create an account or store routes on a central server.</li>
+</ul>
+<p>F. Route Optimisation
+    The website incorporates several optimisations to reduce unnecessary Apple Maps API requests.</p>
+<ul>
+    <li>Route snapping is performed between consecutive stops rather than recalculating the entire route.</li>
+    <li>Previously calculated road sections are cached in memory.</li>
+    <li>Existing road sections are reused when adding, undoing or removing stops.</li>
+    <li>Failed routing requests are retried once.</li>
+    <li>The existing route remains visible while new road sections are being calculated.
+        This reduces unnecessary routing requests and improves responsiveness.</li>
+</ul>
+<h1 id="user-interface-and-experience">User Interface and Experience</h1>
+<p>The website is designed to work on both desktop and mobile devices.</p>
+<p>Map View
+    Interactive map displaying the route, numbered stops and individual viewing-direction indicators.</p>
+<p>Look Around View
+    Street-level imagery showing the surroundings of the selected stop.</p>
+<p>Stop Controls
+    Navigate between stops, view individual notes and manage route information.</p>
+<p>On mobile:</p>
+<ul>
+    <li>Map and Look Around are arranged vertically.</li>
+    <li>Controls are designed for touch interaction.</li>
+    <li>The interface adapts to narrower screens.</li>
+    <li>Users can plan and review routes directly from their phones.
+        On desktop:</li>
+    <li>Map and Look Around can be displayed side by side.</li>
+    <li>More screen space is available for route editing and navigation.</li>
+</ul>
+<h1 id="technical-architecture">Technical Architecture</h1>
+<table>
+    <thead>
+        <tr>
+            <th>Component</th>
+            <th>Technology</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Map provider</td>
+            <td>Apple Maps</td>
+        </tr>
+        <tr>
+            <td>Map integration</td>
+            <td>MapKit JS</td>
+        </tr>
+        <tr>
+            <td>Street-level imagery</td>
+            <td>Apple Look Around</td>
+        </tr>
+        <tr>
+            <td>Road routing</td>
+            <td>MapKit JS Directions</td>
+        </tr>
+        <tr>
+            <td>Route storage</td>
+            <td>Browser Local Storage</td>
+        </tr>
+        <tr>
+            <td>Route sharing</td>
+            <td>URL-based encoding</td>
+        </tr>
+        <tr>
+            <td>Hosting</td>
+            <td>Static web hosting</td>
+        </tr>
+        <tr>
+            <td>Platform</td>
+            <td>Web browser (desktop/mobile)</td>
+        </tr>
+    </tbody>
+</table>
+<h1 id="typical-user-workflow">Typical User Workflow</h1>
+<ol>
+    <li>
+        <p>Create a new route</p>
+        <p>Open the map and tap locations to add stops in the desired sequence.</p>
+    </li>
+    <li>
+        <p>Generate the road route</p>
+        <p>The website automatically calculates the road-following route between consecutive stops.</p>
+    </li>
+    <li>
+        <p>Review the surroundings</p>
+        <p>Select individual stops to view their corresponding Apple Look Around imagery.</p>
+    </li>
+    <li>
+        <p>Customise stops</p>
+        <p>Add notes and adjust the saved viewing direction indicators.</p>
+    </li>
+    <li>
+        <p>Save the route</p>
+        <p>Store the route locally for future access and editing.</p>
+    </li>
+    <li>
+        <p>Share the route</p>
+        <p>Generate a shareable URL, copy it and send it through WhatsApp, Telegram, SMS or other messaging platforms.
+        </p>
+    </li>
+    <li>
+        <p>Open a shared route</p>
+        <p>Recipients open the URL and see the route, stops, notes and viewing directions.</p>
+    </li>
+    <li>Potential Future Enhancements</li>
+</ol>
