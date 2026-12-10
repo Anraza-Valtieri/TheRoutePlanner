@@ -8,10 +8,8 @@
     />
     <title>Route Planner (Google Maps)</title>
     <!-- Replace YOUR_GOOGLE_MAPS_API_KEY. The key needs the Maps JavaScript API and the Directions API enabled. -->
-    <script
+    <script async
       src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap"
-      async
-      defer
     ></script>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -524,6 +522,8 @@
           showSvMessage("Add a stop to see street view here.");
           return;
         }
+
+        map.setCenter({ lat: p.lat, lng: p.lng });
 
         svService.getPanorama(
           {
