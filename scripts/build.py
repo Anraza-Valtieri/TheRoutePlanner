@@ -10,6 +10,9 @@ PAGES = [
     {
         "src": "index.html",
         "out": "index.html",
+        "placeholder": "",
+        "secret": "",
+        "replacement": "",
     },
     {
         "src": "route-planner.html",
