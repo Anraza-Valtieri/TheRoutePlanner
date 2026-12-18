@@ -1,9 +1,9 @@
 # TheRoutePlanner
 Fixing a problem with route planners.
 
-[The Route Planner(Apple Maps)](https://anraza-valtieri.github.io/TheRoutePlanner/route-planner.html)
+[The Route Planner(Google Maps)](https://anraza-valtieri.github.io/TheRoutePlanner/route-planner.html)
 
-[The Route Planner(Google Maps)](https://anraza-valtieri.github.io/TheRoutePlanner/route-planner-google.html)
+[The Route Planner(Experimental Apple Maps)](https://anraza-valtieri.github.io/TheRoutePlanner/apple/route-planner.html)
 
 # Overview
 A mobile-friendly, interactive road route planning website built using Apple Maps and MapKit JS, integrating Apple Maps' Look Around feature to provide both a geographical map view and a street-level perspective of the planned route.
